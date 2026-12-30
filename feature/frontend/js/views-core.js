@@ -338,13 +338,66 @@
     var isDemo = state.mode === 'demo';
     var monthLabel = SW.utils.formatMonthLabel(monthKey);
 
+    var user = (ctx && ctx.user) || null;
+    var firstName =
+      user && user.name
+        ? String(user.name).trim().split(/\s+/)[0]
+        : '';
+    var bankAccount = user && user.bankAccount ? user.bankAccount : null;
+    var bankPillHtml = '';
+    if (bankAccount && bankAccount.bankName) {
+      var acctLabel =
+        SW.auth && typeof SW.auth.getAccountTypeLabel === 'function'
+          ? SW.auth.getAccountTypeLabel(bankAccount.accountType)
+          : String(bankAccount.accountType || 'Account');
+      var bankIconSvg =
+        '<svg class="sw-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/>' +
+        '</svg>';
+      bankPillHtml =
+        '<div class="bank-banner-row" style="margin-bottom:16px;">' +
+        '  <div class="bank-pill">' +
+        '    <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:10px;background:rgba(16,185,129,0.12);color:#059669;flex-shrink:0;">' +
+        bankIconSvg +
+        '</span>' +
+        '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">' +
+        '      <strong style="font-size:13px;color:#0f172a;font-weight:700;">' +
+        esc(bankAccount.bankName) +
+        '</strong>' +
+        '      <span class="muted" style="font-size:12px;">' +
+        esc(acctLabel) +
+        '</span>' +
+        '      <span class="muted" aria-hidden="true" style="opacity:0.45;">·</span>' +
+        '      <span class="tabular" style="font-size:12.5px;color:#334155;">Initial Balance <strong style="color:#0f172a;">' +
+        money(bankAccount.initialBalance) +
+        '</strong></span>' +
+        '      <span class="badge badge-muted" style="font-size:10px;padding:2px 7px;">Demo</span>' +
+        '    </div>' +
+        '    <button type="button" class="btn btn-ghost btn-sm" data-action="edit-bank" style="margin-left:auto;padding:4px 9px;font-size:12px;display:inline-flex;align-items:center;gap:5px;">' +
+        SW.ui.icon('edit', 12) +
+        ' <span>Edit</span></button>' +
+        '  </div>' +
+        '</div>';
+    }
+
     // Dormant sculptural empty state when no transactions exist anywhere
     if (!hasAnyData) {
       container.innerHTML =
-        '<div style="margin-bottom:20px;">' +
-        '  <h2 style="margin:0 0 4px;font-size:clamp(1.6rem,3vw,2.25rem);font-weight:700;letter-spacing:-0.03em;color:#0f172a;">Your money, <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">quietly</span> in focus.</h2>' +
-        '  <p class="muted" style="margin:0;font-size:14.5px;">Track income &amp; spending, sense financial risk early, and simulate tomorrow — all privately in your browser.</p>' +
+        '<div style="margin-bottom:18px;">' +
+        '  <h2 style="margin:0 0 4px;font-size:clamp(1.6rem,3vw,2.25rem);font-weight:700;letter-spacing:-0.03em;color:#0f172a;">' +
+        (firstName
+          ? 'Welcome back, <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">' +
+            esc(firstName) +
+            '</span>.'
+          : 'Your money, <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">quietly</span> in focus.') +
+        '</h2>' +
+        '  <p class="muted" style="margin:0;font-size:14.5px;">' +
+        (firstName
+          ? 'Demo profile saved locally — add your first transaction or explore the sample student scenario.'
+          : 'Track income &amp; spending, sense financial risk early, and simulate tomorrow — all privately in your browser.') +
+        '</p>' +
         '</div>' +
+        bankPillHtml +
         '<div class="bento-hero" style="margin-bottom:20px;">' +
         SW.ui.renderLiquidBalance({
           balance: 0,
@@ -385,6 +438,12 @@
           safeOpenTxModal(null, null, ctx);
         });
       }
+      var emptyEditBankBtn = container.querySelector('[data-action="edit-bank"]');
+      if (emptyEditBankBtn) {
+        emptyEditBankBtn.addEventListener('click', function () {
+          if (ctx && typeof ctx.openBankModal === 'function') ctx.openBankModal();
+        });
+      }
       return;
     }
 
@@ -392,18 +451,24 @@
 
     // Concise editorial greeting / status whisper
     html +=
-      '<div class="row-between" style="gap:12px;flex-wrap:wrap;margin-bottom:18px;">' +
+      '<div class="row-between" style="gap:12px;flex-wrap:wrap;margin-bottom:14px;">' +
       '  <div>' +
       '    <h2 style="margin:0;font-size:clamp(1.35rem,2.3vw,1.8rem);font-weight:700;letter-spacing:-0.028em;color:#0f172a;">' +
-      '      Financial flow for <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">' +
-      esc(monthLabel) +
-      '</span>' +
+      (firstName
+        ? 'Welcome back, ' +
+          esc(firstName) +
+          ' · <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">' +
+          esc(monthLabel) +
+          '</span>'
+        : 'Financial flow for <span style="font-family:\'Instrument Serif\',Georgia,serif;font-style:italic;font-weight:400;color:#059669;">' +
+          esc(monthLabel) +
+          '</span>') +
       '    </h2>' +
       '    <p class="muted" style="margin:3px 0 0;font-size:13px;">' +
       (isDemo
         ? 'Exploring Demo Mode — sample student scenario (₹12k income, ₹10k budget, recurring &amp; impulse signals).'
         : hasMonthData
-        ? summary.txCount + ' record' + (summary.txCount === 1 ? '' : 's') + ' tracked · ' + activeAlerts.length + ' active risk signal' + (activeAlerts.length === 1 ? '' : 's')
+        ? summary.txCount + ' record' + (summary.txCount === 1 ? '' : 's') + ' tracked · ' + activeAlerts.length + ' active risk signal' + (activeAlerts.length === 1 ? '' : 's') + (firstName ? ' · Demo profile saved locally' : '')
         : 'No transactions recorded in ' + esc(monthLabel) + ' yet.') +
       '</p>' +
       '  </div>' +
@@ -420,7 +485,8 @@
           SW.ui.icon('sliders', 14) +
           ' Simulate</button>') +
       '  </div>' +
-      '</div>';
+      '</div>' +
+      bankPillHtml;
 
     // ROW 1 (.bento-hero): Liquid Balance Vessel (1.45fr) | Financial Health Sculpture (1fr)
     var hs = (risk && risk.healthScore) || null;
@@ -696,6 +762,12 @@
     });
 
     // Wire Dashboard buttons
+    var editBankBtn = container.querySelector('[data-action="edit-bank"]');
+    if (editBankBtn) {
+      editBankBtn.addEventListener('click', function () {
+        if (ctx && typeof ctx.openBankModal === 'function') ctx.openBankModal();
+      });
+    }
     var simBtn = container.querySelector('#dash-btn-sim');
     if (simBtn) simBtn.addEventListener('click', function () { safeNavigate(ctx, 'simulator'); });
     var addMonthBtn = container.querySelector('#dash-btn-add-month');
