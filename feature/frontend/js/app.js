@@ -122,7 +122,135 @@
     el.classList.toggle('hidden', count <= 0);
   }
 
-  function syncShellChrome(riskResult) {
+  function syncUserChrome(user) {
+    var pill = getEl('topbar-user-pill');
+    var avatar = getEl('topbar-user-avatar');
+    var nameEl = getEl('topbar-user-name');
+    var drawerCard = getEl('drawer-user-card');
+    var drawerName = getEl('drawer-user-name');
+    var drawerEmail = getEl('drawer-user-email');
+    var drawerBank = getEl('drawer-bank-summary');
+
+    if (!user) {
+      if (pill) pill.classList.add('hidden');
+      if (drawerCard) drawerCard.classList.add('hidden');
+      return;
+    }
+
+    var fullName = String(user.name || 'Demo User').trim();
+    var firstName = fullName.split(/\s+/)[0] || fullName;
+    var initial = fullName.charAt(0).toUpperCase() || 'D';
+
+    if (pill) pill.classList.remove('hidden');
+    if (avatar) avatar.textContent = initial;
+    if (nameEl) nameEl.textContent = firstName;
+
+    if (drawerCard) drawerCard.classList.remove('hidden');
+    if (drawerName) drawerName.textContent = fullName;
+    if (drawerEmail) drawerEmail.textContent = user.email || '';
+
+    if (drawerBank) {
+      if (user.bankAccount && user.bankAccount.bankName) {
+        var acctLabel = (window.SW.auth && window.SW.auth.getAccountTypeLabel)
+          ? window.SW.auth.getAccountTypeLabel(user.bankAccount.accountType)
+          : user.bankAccount.accountType;
+        var initFmt = (window.SW.utils && window.SW.utils.formatCurrency)
+          ? window.SW.utils.formatCurrency(user.bankAccount.initialBalance, (appState.state && appState.state.currency) || 'INR', false)
+          : ('₹' + Math.round(Number(user.bankAccount.initialBalance) || 0).toLocaleString('en-IN'));
+        drawerBank.textContent = user.bankAccount.bankName + ' · ' + acctLabel + ' · ' + initFmt;
+      } else {
+        drawerBank.textContent = 'No demo bank account set yet';
+      }
+    }
+  }
+
+  function showAuthGate(mode) {
+    var authRoot = getEl('auth-root');
+    var shell = getEl('app-shell');
+    var dock = getEl('floating-dock');
+
+    closeMobileDrawer();
+    if (window.SW.charts && window.SW.charts.destroyAll) {
+      window.SW.charts.destroyAll();
+    }
+    if (shell) shell.classList.add('hidden');
+    if (dock) dock.classList.add('hidden');
+    if (authRoot) authRoot.classList.remove('hidden');
+
+    if (!authRoot || !window.SW.viewsAuth) return;
+
+    var Auth = window.SW.auth;
+    if (mode === 'bank-setup') {
+      window.SW.viewsAuth.renderBankSetupView(authRoot, {
+        user: Auth && Auth.getCurrentUser ? Auth.getCurrentUser() : null,
+        onComplete: function () {
+          appState.activeView = 'dashboard';
+          try { window.location.hash = '#dashboard'; } catch (e) {}
+          toast('Demo bank account saved', 'success');
+          renderActiveView();
+        },
+        onLogout: handleLogout
+      });
+    } else {
+      window.SW.viewsAuth.renderAuthView(authRoot, {
+        mode: mode === 'signup' ? 'signup' : 'login',
+        onAuthSuccess: function (res, action) {
+          if (Auth && Auth.needsBankSetup && Auth.needsBankSetup()) {
+            showAuthGate('bank-setup');
+            return;
+          }
+          appState.activeView = 'dashboard';
+          try { window.location.hash = '#dashboard'; } catch (e) {}
+          var uname = (res && res.user && res.user.name) ? res.user.name.split(/\s+/)[0] : '';
+          toast(action === 'signup' ? 'Demo profile created' : ('Welcome back' + (uname ? ', ' + uname : '')), 'success');
+          renderActiveView();
+        },
+        onQuickDemo: handleQuickDemo
+      });
+    }
+  }
+
+  function handleQuickDemo() {
+    if (!window.SW.auth || !window.SW.auth.startQuickDemoSession) return;
+    window.SW.auth.startQuickDemoSession();
+    // Seed realistic PRD demo dataset when user has no transactions yet
+    if (window.SW.storage && window.SW.storage.loadDemo) {
+      var existingTxs = (appState.state && Array.isArray(appState.state.transactions)) ? appState.state.transactions : [];
+      if (existingTxs.length === 0) {
+        appState.state = window.SW.storage.loadDemo(appState.activeMonth);
+        appState.selectedHeatDate = null;
+        appState.simScenario = null;
+      }
+    }
+    appState.activeView = 'dashboard';
+    try { window.location.hash = '#dashboard'; } catch (e) {}
+    toast('Signed into Demo Account', 'success');
+    renderActiveView();
+  }
+
+  function handleLogout() {
+    if (window.SW.auth && window.SW.auth.logout) {
+      window.SW.auth.logout();
+    }
+    closeMobileDrawer();
+    if (window.SW.ui && window.SW.ui.closeModal) {
+      window.SW.ui.closeModal();
+    }
+    syncUserChrome(null);
+    toast('Logged out of demo session', 'info');
+    showAuthGate('login');
+  }
+
+  function openBankModal() {
+    if (!window.SW.viewsAuth || !window.SW.viewsAuth.openBankEditModal) return;
+    var user = (window.SW.auth && window.SW.auth.getCurrentUser) ? window.SW.auth.getCurrentUser() : null;
+    closeMobileDrawer();
+    window.SW.viewsAuth.openBankEditModal(user, function () {
+      renderActiveView();
+    });
+  }
+
+  function syncShellChrome(riskResult, user) {
     var meta = VIEW_META[appState.activeView] || VIEW_META.dashboard;
     var titleEl = getEl('topbar-title');
     var subEl = getEl('topbar-subtitle');
@@ -166,6 +294,8 @@
 
     syncBadge(getEl('nav-risk-badge'), urgentCount);
     syncBadge(getEl('dock-risk-badge'), urgentCount);
+
+    syncUserChrome(user);
   }
 
   function buildContext() {
@@ -175,6 +305,7 @@
     var budgets = (st && st.budgets) ? st.budgets : (window.SW.constants ? window.SW.constants.DEFAULT_BUDGETS : { total: 10000, categories: {} });
     var A = window.SW.analytics;
     var R = window.SW.risk;
+    var user = (window.SW.auth && window.SW.auth.getCurrentUser) ? window.SW.auth.getCurrentUser() : null;
 
     var summary = A && A.getMonthlySummary ? A.getMonthlySummary(txs, budgets, mk) : {};
     var categories = A && A.getCategoryBreakdown ? A.getCategoryBreakdown(txs, mk, budgets) : [];
@@ -187,6 +318,7 @@
 
     return {
       state: st,
+      user: user,
       monthKey: mk,
       summary: summary,
       categories: categories,
@@ -199,6 +331,8 @@
       heatMode: appState.heatMode,
       selectedHeatDate: appState.selectedHeatDate,
       navigate: navigate,
+      openBankModal: openBankModal,
+      logout: handleLogout,
       refresh: function (nextState) {
         if (nextState) {
           appState.state = nextState;
@@ -322,6 +456,29 @@
   }
 
   function renderActiveView() {
+    // Enforce Demo Auth → Bank Setup → App Shell gate
+    if (window.SW.auth) {
+      if (window.SW.auth.isAuthenticated && !window.SW.auth.isAuthenticated()) {
+        showAuthGate('login');
+        return;
+      }
+      if (window.SW.auth.needsBankSetup && window.SW.auth.needsBankSetup()) {
+        showAuthGate('bank-setup');
+        return;
+      }
+    }
+
+    // Authenticated & bank configured — reveal app shell
+    var authRoot = getEl('auth-root');
+    var shell = getEl('app-shell');
+    var dock = getEl('floating-dock');
+    if (authRoot) {
+      authRoot.classList.add('hidden');
+      authRoot.innerHTML = '';
+    }
+    if (shell) shell.classList.remove('hidden');
+    if (dock) dock.classList.remove('hidden');
+
     if (!appState.state && window.SW.storage && window.SW.storage.load) {
       appState.state = window.SW.storage.load();
     }
@@ -331,7 +488,7 @@
     }
 
     var ctx = buildContext();
-    syncShellChrome(ctx.risk);
+    syncShellChrome(ctx.risk, ctx.user);
 
     document.querySelectorAll('section.view[data-view]').forEach(function (sec) {
       sec.classList.toggle('active', sec.getAttribute('data-view') === appState.activeView);
@@ -438,11 +595,11 @@
     var dockAddBtn = getEl('dock-add-btn');
     if (dockAddBtn) dockAddBtn.addEventListener('click', openNewTx);
 
-    // Floating Dock Menu button (mobile overflow shortcut to Studio Drawer)
+    // Floating Dock Menu button
     var dockMenuBtn = getEl('dock-menu-btn');
     if (dockMenuBtn) dockMenuBtn.addEventListener('click', toggleMobileDrawer);
 
-    // Studio Drawer triggers (available on ALL screen sizes)
+    // Studio Drawer triggers
     var mobileBtn = getEl('mobile-menu-btn');
     if (mobileBtn) mobileBtn.addEventListener('click', toggleMobileDrawer);
 
@@ -451,6 +608,16 @@
 
     var overlay = getEl('sidebar-overlay');
     if (overlay) overlay.addEventListener('click', closeMobileDrawer);
+
+    // Profile & Logout buttons
+    var logoutTop = getEl('btn-logout-top');
+    if (logoutTop) logoutTop.addEventListener('click', handleLogout);
+
+    var logoutDrawer = getEl('btn-logout');
+    if (logoutDrawer) logoutDrawer.addEventListener('click', handleLogout);
+
+    var editBankBtn = getEl('btn-edit-bank');
+    if (editBankBtn) editBankBtn.addEventListener('click', openBankModal);
 
     // Month picker
     var monthPicker = getEl('month-picker');
@@ -644,6 +811,8 @@
     navigate: navigate,
     getState: function () { return appState.state; },
     getContext: buildContext,
+    logout: handleLogout,
+    openBankModal: openBankModal,
     openTransactionModal: function (tx, prefillDate) {
       if (window.SW.viewsCore && window.SW.viewsCore.openTransactionModal) {
         window.SW.viewsCore.openTransactionModal(tx || null, prefillDate || null, buildContext());
