@@ -371,7 +371,7 @@
       : (
         '<div class="card card-glass risk-pulse-card">' +
         '  <div class="card-header"><div><h3 class="card-title">Risk Pulse Observatory</h3>' +
-        '  <p class="card-subtitle">' + activeAlerts.length + ' active alerts monitored locally</p></div></div>' +
+        '  <p class="card-subtitle">' + activeAlerts.length + ' active alerts based on your account activity</p></div></div>' +
         '  <div class="row" style="flex-wrap:wrap;gap:8px;">' +
         '    <span class="badge badge-critical">Critical: ' + counts.critical + '</span>' +
         '    <span class="badge badge-high">High: ' + counts.high + '</span>' +
@@ -412,7 +412,7 @@
       alertsListHtml = buildEmptyBanner(
         ctx,
         'Smart Risk Observatory Ready',
-        'SpendWise evaluates all 6 financial risk detectors locally once you record transactions or enable Demo Mode.'
+        'SpendWise evaluates its financial risk detectors from your account transactions or the local demo scenario.'
       );
     } else if (filteredAlerts.length === 0) {
       alertsListHtml =
@@ -457,7 +457,7 @@
       '  <div class="card sim-banner" style="padding:12px 18px;border-color:rgba(124,58,237,0.16);background:rgba(237,233,254,0.48);">' +
       '    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;font-size:0.85rem;color:var(--text-secondary,#334155);">' +
       estimateBadge('Estimate') +
-      '      <span>All risk alerts, health scores, and balance forecasts are deterministic rule-based <strong>Estimates</strong> computed locally in your browser — private, instant, zero backend.</span>' +
+      '      <span>Risk alerts, health scores, and balance forecasts are deterministic rule-based <strong>estimates</strong> calculated from your account transactions.</span>' +
       '    </div>' +
       '  </div>' +
 
@@ -711,7 +711,7 @@
       '    <div class="row-between" style="flex-wrap:wrap;gap:12px;">' +
       '      <div class="row" style="gap:10px;align-items:center;font-size:0.86rem;color:var(--text-secondary,#334155);flex-wrap:wrap;">' +
       estimateBadge('Simulation Estimate') +
-      '        <span>Drag any tactile control below to preview future cashflow <strong>instantly</strong> — your saved LocalStorage data is never modified.</span>' +
+      '        <span>Adjust the controls below to preview future cash flow <strong>instantly</strong> — your saved account data is never modified.</span>' +
       '      </div>' +
       '      <button type="button" class="btn btn-secondary btn-sm" id="sim-reset-top">' + icon('refresh', 14) + ' Reset Simulation</button>' +
       '    </div>' +
@@ -1710,7 +1710,7 @@
       '  <div class="card card-glass">' +
       '    <div class="card-header">' +
       '      <div><h3 class="card-title">Live Automated Insights</h3>' +
-      '      <p class="card-subtitle">Plain-language takeaways derived strictly from your local data</p></div>' +
+      '      <p class="card-subtitle">Plain-language takeaways derived strictly from your account data</p></div>' +
       '    </div>' +
       '    <div class="stack" style="gap:8px;">' + insightsHtml + '</div>' +
       '  </div>' +

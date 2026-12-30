@@ -1,6 +1,6 @@
 # SpendWise Database Relationships & Schema Documentation
 
-**Database Name:** `spendwise_db`  
+**Database Name:** Supabase project's `postgres` database (or local `spendwise_db`)
 **RDBMS:** PostgreSQL (13+ recommended; compatible with 12+)  
 **Tables:** 8 core tables  
 
@@ -32,9 +32,10 @@ erDiagram
 
     USERS {
         int user_id PK
+        uuid auth_user_id FK "Supabase Auth user"
         varchar full_name
         varchar email UK
-        varchar password_hash
+        varchar password_hash "nullable; Supabase Auth manages credentials"
         varchar role
         char currency_code
         numeric monthly_income_expected

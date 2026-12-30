@@ -26,7 +26,7 @@ feature/database/
 1. `users` — Accounts, expected monthly income, and income arrival day
 2. `categories` — Shared global defaults + user-defined custom categories
 3. `transactions` — Income and expense ledger with risk flags
-4. `budgets` — Overall monthly and category-wise budgets with alert thresholds
+4. `budgets` — Overall monthly and category-wise budgets with alert thresholds (zero is supported to represent a strict no-spending limit)
 5. `recurring_payments` — Subscriptions and bills for leak detection & forecasting
 6. `risk_alerts` — Warnings and actionable suggestions for all risk rules
 7. `financial_health` — Monthly Financial Health Score (0–100) and contributing metrics
@@ -38,7 +38,7 @@ See [06_relationships.md](06_relationships.md) for the complete ER diagram, prim
 
 ## Script Execution Order
 
-Execute the SQL scripts in this order:
+For a local PostgreSQL installation, execute the SQL scripts in this order:
 
 1. `01_create_database.sql` *(connect to default `postgres` database first)*
 2. Switch connection to **`spendwise_db`**
@@ -46,6 +46,11 @@ Execute the SQL scripts in this order:
 4. `05_indexes.sql`
 5. `03_insert_sample_data.sql`
 6. `04_queries.sql` *(reference library of parameterized queries — do **not** run the whole file at once)*
+
+For Supabase, the project database already exists. Run
+`02_create_tables.sql`, `05_indexes.sql`, then optionally
+`03_insert_sample_data.sql` in the Supabase SQL Editor; do not run
+`01_create_database.sql`.
 
 ---
 
@@ -123,12 +128,21 @@ The official `postgres` Docker image automatically creates the database specifie
 - **`NUMERIC(12,2)` parsing:** `pg` returns PostgreSQL `NUMERIC` columns as **strings** to preserve exact decimal precision. Parse safely in JavaScript before math/chart rendering.
 - **IDs:** All PKs use `INTEGER GENERATED ALWAYS AS IDENTITY`, so `pg` returns standard JavaScript numbers.
 - **Timestamps:** All timestamp columns use `TIMESTAMPTZ` (stored in UTC) and serialize cleanly to ISO-8601 strings.
-- **Passwords:** Hash passwords with `bcrypt` or `argon2` in Node.js before inserting into `users.password_hash`. Sample hashes in `03_insert_sample_data.sql` are placeholders only.
+- **Passwords:** Supabase Auth handles account passwords. New `users` profile rows link through `auth_user_id`; `password_hash` is nullable and is not used by the app. Sample hashes in `03_insert_sample_data.sql` are placeholders only.
 - **Authorization:** Always include `user_id = $1` scoping in `SELECT`, `UPDATE`, and `DELETE` queries, and verify ownership when linking optional IDs (`recurring_id`, `transaction_id`, `budget_id`).
+
+The connected API in `feature/backend` uses Supabase Auth and these tables for
+profiles, transactions, and budgets. It adds `users.auth_user_id` to link a
+profile to Supabase Auth and `transactions.client_reference` to preserve
+frontend transaction IDs across syncs. The schema and index scripts add these
+idempotently. Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `DATABASE_URL`
+in `feature/backend/.env` as described in that folder's README. Do not expose
+the database connection string or service-role key in the frontend.
 
 ---
 
 ## Execution Status
 
-- All SQL and documentation files have been generated and statically reviewed for syntax, foreign keys, column consistency, and arithmetic reconciliation.
-- `psql` is not installed in the current environment, so **no PostgreSQL database has been created, connected, or modified** yet. Execute the scripts above against your local or Docker PostgreSQL instance to initialize `spendwise_db`.
+The application requires the SQL scripts to be executed against a PostgreSQL
+instance before the API can start. Follow the setup order above and configure
+the backend connection locally; do not commit database credentials.

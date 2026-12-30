@@ -205,7 +205,7 @@
       title: isEdit ? 'Edit Transaction' : 'Add Transaction',
       subtitle: isEdit
         ? 'Update details — balance, Liquid Orbit, and risk pulse recalculate instantly.'
-        : 'Saved privately in your browser via LocalStorage.',
+        : 'Saved to your SpendWise account.',
       bodyHtml: bodyHtml,
       footerHtml: footerHtml,
       size: 'md',
@@ -393,7 +393,7 @@
         '</h2>' +
         '  <p class="muted" style="margin:0;font-size:14.5px;">' +
         (firstName
-          ? 'Demo profile saved locally — add your first transaction or explore the sample student scenario.'
+          ? 'Your account is ready — add a transaction or explore the sample student scenario.'
           : 'Track income &amp; spending, sense financial risk early, and simulate tomorrow — all privately in your browser.') +
         '</p>' +
         '</div>' +
@@ -468,7 +468,7 @@
       (isDemo
         ? 'Exploring Demo Mode — sample student scenario (₹12k income, ₹10k budget, recurring &amp; impulse signals).'
         : hasMonthData
-        ? summary.txCount + ' record' + (summary.txCount === 1 ? '' : 's') + ' tracked · ' + activeAlerts.length + ' active risk signal' + (activeAlerts.length === 1 ? '' : 's') + (firstName ? ' · Demo profile saved locally' : '')
+        ? summary.txCount + ' record' + (summary.txCount === 1 ? '' : 's') + ' tracked · ' + activeAlerts.length + ' active risk signal' + (activeAlerts.length === 1 ? '' : 's') + (firstName ? ' · ' + firstName : '')
         : 'No transactions recorded in ' + esc(monthLabel) + ' yet.') +
       '</p>' +
       '  </div>' +
@@ -578,7 +578,7 @@
       activeAlerts.length +
       ' active alert' +
       (activeAlerts.length === 1 ? '' : 's') +
-      ' detected locally</p>' +
+      ' detected</p>' +
       '      </div>' +
       '      <button type="button" class="btn btn-ghost btn-sm" data-dash-nav="risks">Risk Center ' +
       SW.ui.icon('chevronRight', 14) +

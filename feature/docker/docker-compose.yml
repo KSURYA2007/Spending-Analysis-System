@@ -1,0 +1,35 @@
+services:
+  backend:
+    image: suryakanagaraj/spending-analysis-system:backend
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile
+      target: backend
+    env_file:
+      - ../backend/.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    image: suryakanagaraj/spending-analysis-system:frontend
+    build:
+      context: ../frontend
+      dockerfile: ../docker/Dockerfile
+      target: frontend
+    ports:
+      - "8080:80"
+    restart: unless-stopped

@@ -194,7 +194,10 @@
     } else {
       window.SW.viewsAuth.renderAuthView(authRoot, {
         mode: mode === 'signup' ? 'signup' : 'login',
-        onAuthSuccess: function (res, action) {
+        onAuthSuccess: async function (res, action) {
+          if (window.SW.storage && window.SW.storage.connect) {
+            appState.state = await window.SW.storage.connect(appState.activeMonth);
+          }
           if (Auth && Auth.needsBankSetup && Auth.needsBankSetup()) {
             showAuthGate('bank-setup');
             return;
@@ -202,7 +205,7 @@
           appState.activeView = 'dashboard';
           try { window.location.hash = '#dashboard'; } catch (e) {}
           var uname = (res && res.user && res.user.name) ? res.user.name.split(/\s+/)[0] : '';
-          toast(action === 'signup' ? 'Demo profile created' : ('Welcome back' + (uname ? ', ' + uname : '')), 'success');
+          toast(action === 'signup' ? 'Account created' : ('Welcome back' + (uname ? ', ' + uname : '')), 'success');
           renderActiveView();
         },
         onQuickDemo: handleQuickDemo
@@ -213,14 +216,13 @@
   function handleQuickDemo() {
     if (!window.SW.auth || !window.SW.auth.startQuickDemoSession) return;
     window.SW.auth.startQuickDemoSession();
-    // Seed realistic PRD demo dataset when user has no transactions yet
+    if (window.SW.storage && window.SW.storage.clearCache) {
+      window.SW.storage.clearCache();
+    }
     if (window.SW.storage && window.SW.storage.loadDemo) {
-      var existingTxs = (appState.state && Array.isArray(appState.state.transactions)) ? appState.state.transactions : [];
-      if (existingTxs.length === 0) {
-        appState.state = window.SW.storage.loadDemo(appState.activeMonth);
-        appState.selectedHeatDate = null;
-        appState.simScenario = null;
-      }
+      appState.state = window.SW.storage.loadDemo(appState.activeMonth);
+      appState.selectedHeatDate = null;
+      appState.simScenario = null;
     }
     appState.activeView = 'dashboard';
     try { window.location.hash = '#dashboard'; } catch (e) {}
@@ -228,16 +230,23 @@
     renderActiveView();
   }
 
-  function handleLogout() {
-    if (window.SW.auth && window.SW.auth.logout) {
-      window.SW.auth.logout();
+  async function handleLogout() {
+    if (window.SW.storage && window.SW.storage.disconnect) {
+      await window.SW.storage.disconnect();
     }
+    if (window.SW.auth && window.SW.auth.logout) {
+      await window.SW.auth.logout();
+    }
+    if (window.SW.storage && window.SW.storage.clearCache) {
+      window.SW.storage.clearCache();
+    }
+    appState.state = null;
     closeMobileDrawer();
     if (window.SW.ui && window.SW.ui.closeModal) {
       window.SW.ui.closeModal();
     }
     syncUserChrome(null);
-    toast('Logged out of demo session', 'info');
+    toast('Logged out', 'info');
     showAuthGate('login');
   }
 
@@ -628,7 +637,19 @@
           appState.activeMonth = val;
           appState.selectedHeatDate = null;
           appState.simScenario = null;
-          renderActiveView();
+          var session = window.SW.auth && window.SW.auth.getSession ? window.SW.auth.getSession() : null;
+          if (session && !session.isQuickDemo && window.SW.storage && window.SW.storage.connect) {
+            window.SW.storage.connect(val).then(function (state) {
+              if (appState.activeMonth !== val) return;
+              appState.state = state;
+              renderActiveView();
+            }).catch(function (error) {
+              console.error('[SpendWise] Could not load the selected month:', error);
+              toast('Could not load this month from the server: ' + error.message, 'error', 5000);
+            });
+          } else {
+            renderActiveView();
+          }
         }
       });
     }
@@ -738,14 +759,14 @@
           appState.dismissedView = false;
           appState.selectedHeatDate = null;
           appState.simScenario = null;
-          toast('All local data cleared and reset to defaults', 'info');
+          toast('Account data cleared and reset to defaults', 'info');
           renderActiveView();
         };
 
         if (window.SW.ui && window.SW.ui.confirmDialog) {
           window.SW.ui.confirmDialog({
             title: 'Reset All Data?',
-            message: 'This will permanently delete all locally saved transactions, dismissed alerts, and reset budgets to defaults. Consider exporting a JSON backup first.',
+            message: 'This will permanently delete all your saved transactions and reset budgets to defaults. Consider exporting a JSON backup first.',
             confirmLabel: 'Reset Data',
             cancelLabel: 'Cancel',
             danger: true
@@ -779,17 +800,24 @@
     });
   }
 
-  function boot() {
+  async function boot() {
     try {
-      appState.state = (window.SW.storage && window.SW.storage.load)
-        ? window.SW.storage.load()
-        : { version: 1, mode: 'user', currency: 'INR', budgets: { total: 10000, categories: {} }, transactions: [], dismissedAlertIds: [] };
-
       appState.activeMonth = (window.SW.utils && window.SW.utils.monthKey && window.SW.utils.todayIso)
         ? window.SW.utils.monthKey(window.SW.utils.todayIso())
         : currentMonthFallback();
 
       appState.activeView = parseHashView();
+      var hasSession = window.SW.auth && window.SW.auth.restoreSession
+        ? await window.SW.auth.restoreSession()
+        : false;
+      var session = window.SW.auth && window.SW.auth.getSession ? window.SW.auth.getSession() : null;
+      if (hasSession && session && !session.isQuickDemo && window.SW.storage && window.SW.storage.connect) {
+        appState.state = await window.SW.storage.connect(appState.activeMonth);
+      } else {
+        appState.state = (window.SW.storage && window.SW.storage.load)
+          ? window.SW.storage.load()
+          : { version: 1, mode: 'user', currency: 'INR', budgets: { total: 10000, categories: {} }, transactions: [], dismissedAlertIds: [] };
+      }
 
       wireShellEvents();
       renderActiveView();

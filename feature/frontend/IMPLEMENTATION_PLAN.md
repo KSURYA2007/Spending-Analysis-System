@@ -2,13 +2,13 @@
 
 **Tagline:** *Track Your Money. Detect Your Risks. Control Your Future.*
 
-SpendWise is a local-first personal finance and proactive financial risk detection application designed as **Liquid Finance** — an editorial luxury pearl-white glassmorphism experience combining Apple-inspired translucency, expressive typography, and calm fluid visualizations. Built with **HTML5, CSS3, Vanilla JavaScript, Chart.js, and LocalStorage** with zero backend required.
+SpendWise is a personal finance and proactive financial risk detection application designed as **Liquid Finance** — an editorial luxury pearl-white glassmorphism experience combining Apple-inspired translucency, expressive typography, and calm fluid visualizations. The frontend uses **HTML5, CSS3, Vanilla JavaScript, and Chart.js**; the Node.js API authenticates users and stores account data in PostgreSQL. LocalStorage is used only for the frontend cache, demo mode, and optional demo bank profile.
 
 ---
 
 ## 1. Architecture
 
-Classic IIFE script modules attach cleanly to the shared `window.SW` namespace so the app runs identically over `http://localhost` and `file://` without build tooling or ES module CORS errors.
+Classic IIFE script modules attach to the shared `window.SW` namespace. Serve the frontend over HTTP (for example, VS Code Live Server) so it can call the authenticated Node.js API.
 
 ```
 c:\Expensetracker\
@@ -20,7 +20,8 @@ c:\Expensetracker\
 └── js/                      # Ordered classic <script> modules on window.SW
     ├── constants.js         # Categories, risk levels, default budgets, realistic Demo Mode seed
     ├── utils.js             # INR formatting, date/month helpers, escaping, CSV/file helpers
-    ├── storage.js           # LocalStorage CRUD, demo backup/restore, JSON import/export
+    ├── api-client.js        # Authenticated requests to the Node.js API
+    ├── storage.js           # Server-backed account state, local demo/cache, JSON import/export
     ├── analytics.js         # Summaries, breakdowns, daily series, heatmap, recurring, what-if
     ├── risk-engine.js       # 6 rule-based detectors + 5-factor Financial Health Score
     ├── ui-components.js     # Thin-line SVG icons, Liquid Balance, Risk Pulse, Spending Orbit, Health Gauge, modals
@@ -30,7 +31,7 @@ c:\Expensetracker\
     └── app.js               # Hash routing, central state, Studio Drawer & Floating Dock bindings
 ```
 
-**Data flow:** `LocalStorage` → `SW.storage` → `SW.app` state → pure computations (`SW.analytics`, `SW.risk`) → DOM renderers (`SW.viewsCore`, `SW.viewsInsights`, `SW.charts`).
+**Account data flow:** PostgreSQL → Node.js API → `SW.api` / `SW.storage` → `SW.app` state → computations (`SW.analytics`, `SW.risk`) → DOM renderers. LocalStorage supports cache and demo-only features; it is not the account data source.
 
 ---
 

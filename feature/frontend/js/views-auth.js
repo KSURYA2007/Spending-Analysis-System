@@ -209,7 +209,7 @@
           '  <div class="auth-field">' +
           '    <label class="form-label" for="auth-password">Password</label>' +
           '    <div class="auth-input-wrap">' +
-          '      <input id="auth-password" name="password" type="password" data-password-input class="form-control" autocomplete="new-password" placeholder="At least 6 characters">' +
+          '      <input id="auth-password" name="password" type="password" data-password-input class="form-control" autocomplete="new-password" placeholder="At least 8 characters">' +
           '      <button type="button" class="auth-password-toggle" data-toggle-pw="auth-password" aria-label="Show password" aria-pressed="false">' + icon('eye', 16) + '</button>' +
           '    </div>' +
           '    <span class="auth-error hidden" data-error-for="password"></span>' +
@@ -236,7 +236,7 @@
           '  <div class="auth-field">' +
           '    <label class="form-label" for="auth-password">Password</label>' +
           '    <div class="auth-input-wrap">' +
-          '      <input id="auth-password" name="password" type="password" data-password-input class="form-control" autocomplete="current-password" placeholder="Enter your demo password">' +
+          '      <input id="auth-password" name="password" type="password" data-password-input class="form-control" autocomplete="current-password" placeholder="Enter your password">' +
           '      <button type="button" class="auth-password-toggle" data-toggle-pw="auth-password" aria-label="Show password" aria-pressed="false">' + icon('eye', 16) + '</button>' +
           '    </div>' +
           '    <span class="auth-error hidden" data-error-for="password"></span>' +
@@ -279,14 +279,14 @@
         '        <button type="button" class="auth-tab' + (isSignup ? ' active' : '') + '" data-auth-tab="signup" role="tab" aria-selected="' + (isSignup ? 'true' : 'false') + '">Sign Up</button>' +
         '      </div>' +
         '      <h2 class="auth-card-title">' + (isSignup ? 'Create your profile' : 'Welcome back') + '</h2>' +
-        '      <p class="auth-card-subtitle">' + (isSignup ? 'Step 1 of 2 &mdash; set up a local demo profile.' : 'Sign in to resume your local SpendWise workspace.') + '</p>' +
+        '    <p class="auth-card-subtitle">' + (isSignup ? 'Create your SpendWise account. You can add an optional demo bank profile later.' : 'Sign in to load your account data from SpendWise.') + '</p>' +
         '    </div>' +
         formHtml +
         '    <div class="auth-divider"><span>or</span></div>' +
         '    <button type="button" class="btn auth-demo-btn" data-action="quick-demo">' + icon('sparkles', 16) + ' <span>Quick Explore (Demo Account)</span></button>' +
         '    <div class="auth-safety-note" role="note">' +
         icon('shield', 16) +
-        '      <span><strong>Demo Mode &mdash; Not real banking integration.</strong> Profile and session are saved only in this browser&rsquo;s LocalStorage. Never enter real banking passwords, PIN, OTP, or CVV.</span>' +
+        '      <span><strong>Account login uses the SpendWise backend.</strong> Optional bank details are demo-only and saved in this browser. Never enter real banking passwords, PIN, OTP, or CVV.</span>' +
         '    </div>' +
         '  </section>' +
         '</div>';
@@ -314,40 +314,47 @@
       // Form Submit
       var form = container.querySelector('#auth-form');
       if (form) {
-        form.addEventListener('submit', function (ev) {
+        form.addEventListener('submit', async function (ev) {
           ev.preventDefault();
           clearAllErrors(form);
-
-          if (activeMode === 'signup') {
-            var signupPayload = {
-              name: (form.querySelector('#auth-name') || {}).value || '',
-              email: (form.querySelector('#auth-email') || {}).value || '',
-              password: (form.querySelector('#auth-password') || {}).value || '',
-              confirmPassword: (form.querySelector('#auth-confirm') || {}).value || ''
-            };
-            var res = auth().signup ? auth().signup(signupPayload) : { ok: false, error: 'Auth module unavailable.' };
-            if (!res.ok) {
-              if (res.errors && typeof res.errors === 'object') {
-                Object.keys(res.errors).forEach(function (k) { setFieldError(form, k, res.errors[k]); });
+          var submitButton = form.querySelector('[type="submit"]');
+          if (submitButton) submitButton.disabled = true;
+          try {
+            if (activeMode === 'signup') {
+              var signupPayload = {
+                name: (form.querySelector('#auth-name') || {}).value || '',
+                email: (form.querySelector('#auth-email') || {}).value || '',
+                password: (form.querySelector('#auth-password') || {}).value || '',
+                confirmPassword: (form.querySelector('#auth-confirm') || {}).value || ''
+              };
+              var res = auth().signup ? await auth().signup(signupPayload) : { ok: false, error: 'Auth module unavailable.' };
+              if (!res.ok) {
+                if (res.errors && typeof res.errors === 'object') {
+                  Object.keys(res.errors).forEach(function (k) { setFieldError(form, k, res.errors[k]); });
+                }
+                if (res.error) showFormAlert(form, res.error);
+                return;
               }
-              if (res.error) showFormAlert(form, res.error);
-              return;
-            }
-            onAuthSuccess(res, 'signup');
-          } else {
-            var loginPayload = {
-              email: (form.querySelector('#auth-email') || {}).value || '',
-              password: (form.querySelector('#auth-password') || {}).value || ''
-            };
-            var lRes = auth().login ? auth().login(loginPayload) : { ok: false, error: 'Auth module unavailable.' };
-            if (!lRes.ok) {
-              if (lRes.errors && typeof lRes.errors === 'object') {
-                Object.keys(lRes.errors).forEach(function (k) { setFieldError(form, k, lRes.errors[k]); });
+              await onAuthSuccess(res, 'signup');
+            } else {
+              var loginPayload = {
+                email: (form.querySelector('#auth-email') || {}).value || '',
+                password: (form.querySelector('#auth-password') || {}).value || ''
+              };
+              var lRes = auth().login ? await auth().login(loginPayload) : { ok: false, error: 'Auth module unavailable.' };
+              if (!lRes.ok) {
+                if (lRes.errors && typeof lRes.errors === 'object') {
+                  Object.keys(lRes.errors).forEach(function (k) { setFieldError(form, k, lRes.errors[k]); });
+                }
+                if (lRes.error) showFormAlert(form, lRes.error);
+                return;
               }
-              if (lRes.error) showFormAlert(form, lRes.error);
-              return;
+              await onAuthSuccess(lRes, 'login');
             }
-            onAuthSuccess(lRes, 'login');
+          } catch (error) {
+            showFormAlert(form, error && error.message ? error.message : 'Could not connect to your account.');
+          } finally {
+            if (submitButton) submitButton.disabled = false;
           }
         });
       }

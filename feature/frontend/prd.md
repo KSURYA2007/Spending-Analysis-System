@@ -138,11 +138,11 @@ CSS3 – To design an attractive and responsive user interface.
 
 JavaScript – To handle application logic, transaction management and financial risk calculations.
 
-LocalStorage – To store financial records in the browser.
+PostgreSQL – To persist user accounts, transactions and monthly budgets through the Node.js backend. LocalStorage is used only for the browser session, demo scenario and export/import cache.
 
 Chart.js – To display financial information using charts and graphs.
 
-The initial application will be developed without a backend or machine learning.
+Financial risk calculations use JavaScript rules; the application does not require machine learning.
 
 7. Project Objectives
 
@@ -165,8 +165,6 @@ Encourage better financial planning and saving habits.
 AI-based spending behaviour analysis.
 
 Bank account integration.
-
-Multi-user authentication.
 
 Cloud database and data synchronisation.
 

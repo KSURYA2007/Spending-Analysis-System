@@ -24,6 +24,9 @@ BEGIN;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower
     ON users (LOWER(email));
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_auth_user_id
+    ON users (auth_user_id);
+
 -- =============================================================================
 -- 2. CATEGORIES
 -- NULL-safe and case-insensitive uniqueness for global defaults and user custom
@@ -54,6 +57,10 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user_type_date
 
 CREATE INDEX IF NOT EXISTS idx_transactions_user_category_date
     ON transactions (user_id, category_id, transaction_date DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_user_client_reference
+    ON transactions (user_id, client_reference)
+    WHERE client_reference IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_transactions_recurring_id
     ON transactions (recurring_id)

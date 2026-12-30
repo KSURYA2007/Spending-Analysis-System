@@ -9,7 +9,7 @@
 -- Make sure you are connected to `spendwise_db` before executing this script.
 -- This script is non-destructive and safe to re-run (no DROP statements).
 --
--- NODE.JS (`pg` package) COMPATIBILITY NOTES:
+-- SUPABASE / NODE.JS (`pg` package) COMPATIBILITY NOTES:
 -- 1. All primary keys use INTEGER GENERATED ALWAYS AS IDENTITY, which returns
 --    standard JavaScript numbers in `pg` without BIGINT string precision issues.
 -- 2. NUMERIC(12,2) columns are returned as strings by `pg` by default to avoid
@@ -17,7 +17,7 @@
 --    for display, or a decimal library such as decimal.js for calculations).
 -- 3. All timestamps use TIMESTAMPTZ (stored in UTC) and serialize cleanly to
 --    ISO-8601 strings for REST APIs and frontend charts.
--- 4. Store password hashes only (bcrypt/argon2) in users.password_hash.
+-- 4. Supabase Auth stores credentials; users.auth_user_id links each profile.
 -- =============================================================================
 
 BEGIN;
@@ -40,9 +40,10 @@ $$ LANGUAGE plpgsql;
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS users (
     user_id                  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    auth_user_id             UUID,
     full_name                VARCHAR(100)  NOT NULL,
     email                    VARCHAR(255)  NOT NULL,
-    password_hash            VARCHAR(255)  NOT NULL,
+    password_hash            VARCHAR(255),
     role                     VARCHAR(20)   NOT NULL DEFAULT 'student',
     currency_code            CHAR(3)       NOT NULL DEFAULT 'INR',
     monthly_income_expected  NUMERIC(12,2) NOT NULL DEFAULT 0.00,
@@ -54,15 +55,45 @@ CREATE TABLE IF NOT EXISTS users (
     CONSTRAINT uq_users_email UNIQUE (email),
     CONSTRAINT chk_users_full_name_not_empty CHECK (TRIM(full_name) <> ''),
     CONSTRAINT chk_users_email_format CHECK (POSITION('@' IN TRIM(email)) > 1),
-    CONSTRAINT chk_users_password_hash_not_empty CHECK (TRIM(password_hash) <> ''),
+    CONSTRAINT chk_users_password_hash_not_empty CHECK (password_hash IS NULL OR TRIM(password_hash) <> ''),
     CONSTRAINT chk_users_role CHECK (role IN ('student', 'employee', 'freelancer', 'other')),
     CONSTRAINT chk_users_currency_code CHECK (currency_code ~ '^[A-Z]{3}$'),
     CONSTRAINT chk_users_monthly_income_non_negative CHECK (monthly_income_expected >= 0),
     CONSTRAINT chk_users_income_day CHECK (income_day IS NULL OR income_day BETWEEN 1 AND 31)
 );
 
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS auth_user_id UUID;
+
+ALTER TABLE users
+    ALTER COLUMN password_hash DROP NOT NULL;
+
+ALTER TABLE users
+    DROP CONSTRAINT IF EXISTS chk_users_password_hash_not_empty;
+
+ALTER TABLE users
+    ADD CONSTRAINT chk_users_password_hash_not_empty
+    CHECK (password_hash IS NULL OR TRIM(password_hash) <> '');
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_users_auth_user'
+          AND conrelid = 'users'::regclass
+    ) THEN
+        ALTER TABLE users
+            ADD CONSTRAINT fk_users_auth_user
+            FOREIGN KEY (auth_user_id)
+            REFERENCES auth.users(id)
+            ON DELETE CASCADE;
+    END IF;
+END $$;
+
 COMMENT ON TABLE users IS 'Registered SpendWise user accounts and expected income preferences.';
-COMMENT ON COLUMN users.password_hash IS 'Salted password hash (bcrypt/argon2). Never store plaintext passwords.';
+COMMENT ON COLUMN users.auth_user_id IS 'Supabase Auth identity linked to this SpendWise profile.';
+COMMENT ON COLUMN users.password_hash IS 'Legacy local-auth field; Supabase Auth manages passwords.';
 COMMENT ON COLUMN users.income_day IS 'Expected day of month (1-31) when next primary income arrives; used for balance exhaustion prediction.';
 
 -- =============================================================================
@@ -111,6 +142,7 @@ COMMENT ON COLUMN categories.user_id IS 'NULL for global default categories; ref
 CREATE TABLE IF NOT EXISTS transactions (
     transaction_id     INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id            INTEGER       NOT NULL,
+    client_reference   VARCHAR(100),
     category_id        INTEGER       NOT NULL,
     transaction_type   VARCHAR(10)   NOT NULL,
     amount             NUMERIC(12,2) NOT NULL,
@@ -141,6 +173,9 @@ CREATE TABLE IF NOT EXISTS transactions (
         payment_method IN ('cash', 'upi', 'debit_card', 'credit_card', 'bank_transfer', 'wallet', 'other')
     )
 );
+
+ALTER TABLE transactions
+    ADD COLUMN IF NOT EXISTS client_reference VARCHAR(100);
 
 COMMENT ON TABLE transactions IS 'Individual income and expense transactions for every user.';
 COMMENT ON COLUMN transactions.is_impulse_flagged IS 'Set TRUE by risk engine when purchase consumes a large share of budget/balance.';
@@ -176,9 +211,25 @@ CREATE TABLE IF NOT EXISTS budgets (
     CONSTRAINT uq_budgets_user_cat_period UNIQUE (user_id, category_id, budget_month, budget_year),
     CONSTRAINT chk_budgets_month CHECK (budget_month BETWEEN 1 AND 12),
     CONSTRAINT chk_budgets_year CHECK (budget_year BETWEEN 2000 AND 2100),
-    CONSTRAINT chk_budgets_amount_positive CHECK (allocated_amount > 0),
+    CONSTRAINT chk_budgets_amount_non_negative CHECK (allocated_amount >= 0),
     CONSTRAINT chk_budgets_alert_threshold CHECK (alert_threshold_pct > 0 AND alert_threshold_pct <= 100.00)
 );
+
+ALTER TABLE budgets
+    DROP CONSTRAINT IF EXISTS chk_budgets_amount_positive;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'chk_budgets_amount_non_negative'
+          AND conrelid = 'budgets'::regclass
+    ) THEN
+        ALTER TABLE budgets
+            ADD CONSTRAINT chk_budgets_amount_non_negative CHECK (allocated_amount >= 0);
+    END IF;
+END $$;
 
 COMMENT ON TABLE budgets IS 'Monthly overall and per-category spending budgets with customizable warning thresholds.';
 COMMENT ON COLUMN budgets.category_id IS 'NULL represents the overall monthly budget; non-NULL represents a specific expense category budget.';

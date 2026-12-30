@@ -19,27 +19,23 @@
 -- 1. USER REGISTRATION & RETRIEVAL
 -- =============================================================================
 
--- 1a. Register a new user (always hash password in Node.js before calling)
--- Params: $1 full_name, $2 email, $3 password_hash, $4 role,
---         $5 currency_code, $6 monthly_income_expected, $7 income_day
+-- 1a. Create a SpendWise profile after Supabase Auth registration
+-- Params: $1 auth_user_id UUID, $2 full_name, $3 email
 INSERT INTO users (
+    auth_user_id,
     full_name,
     email,
-    password_hash,
-    role,
-    currency_code,
-    monthly_income_expected,
-    income_day
+    password_hash
 )
 VALUES (
-    TRIM($1),
-    LOWER(TRIM($2)),
-    $3,
-    COALESCE($4, 'student'),
-    COALESCE($5, 'INR'),
-    COALESCE($6, 0.00),
-    $7
+    $1,
+    TRIM($2),
+    LOWER(TRIM($3)),
+    NULL
 )
+ON CONFLICT (auth_user_id) DO UPDATE
+SET full_name = EXCLUDED.full_name,
+    email = EXCLUDED.email
 RETURNING
     user_id,
     full_name,
@@ -51,20 +47,20 @@ RETURNING
     is_active,
     created_at;
 
--- 1b. Retrieve user by email (for login verification in Node.js)
--- Params: $1 email
+-- 1b. Retrieve a profile for an already-verified Supabase Auth user
+-- Params: $1 auth_user_id UUID
 SELECT
     user_id,
+    auth_user_id,
     full_name,
     email,
-    password_hash,
     role,
     currency_code,
     monthly_income_expected,
     income_day,
     is_active
 FROM users
-WHERE LOWER(email) = LOWER(TRIM($1))
+WHERE auth_user_id = $1
   AND is_active = TRUE;
 
 -- 1c. Retrieve user profile by ID (never expose password_hash in API responses)

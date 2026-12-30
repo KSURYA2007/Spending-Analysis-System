@@ -36,6 +36,21 @@ test("upserts monthly and category budgets", () => {
   assert.equal(updated.amount, 12000);
 });
 
+test("supports a zero budget and flags any spending against it", () => {
+  const data = testData();
+  createTransaction(data, {
+    type: "expense",
+    amount: 1,
+    category: "Food",
+    date: "2026-12-01",
+  });
+  createBudget(data, { month: "2026-12", amount: 0 });
+
+  const result = buildAnalytics(data, "2026-12");
+  assert.ok(result.alerts.some((alert) => alert.type === "overspending"));
+  assert.ok(result.financialHealthScore >= 0);
+});
+
 test("analytics reports budget use and expected balance exhaustion", () => {
   const data = testData();
   data.transactions.push(

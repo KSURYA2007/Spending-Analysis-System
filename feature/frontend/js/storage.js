@@ -12,6 +12,11 @@
   var STORAGE_KEY = constants.STORAGE_KEY || 'spendwise_data_v1';
   var BACKUP_KEY = constants.BACKUP_KEY || 'spendwise_user_backup_v1';
   var DATA_VERSION = constants.DATA_VERSION || 1;
+  var remoteEnabled = false;
+  var remoteMonth = '';
+  var pendingRemoteState = null;
+  var remoteTimer = null;
+  var remoteQueue = Promise.resolve();
 
   function hasStorage() {
     try {
@@ -194,7 +199,77 @@
   function save(state) {
     var normalized = normalizeState(state);
     writeRaw(STORAGE_KEY, JSON.stringify(normalized));
+    if (remoteEnabled && normalized.mode !== 'demo') {
+      scheduleRemoteSave(normalized);
+    }
     return normalized;
+  }
+
+  function scheduleRemoteSave(state) {
+    pendingRemoteState = state;
+    if (remoteTimer) clearTimeout(remoteTimer);
+    remoteTimer = setTimeout(function () {
+      flushRemote();
+    }, 250);
+  }
+
+  function flushRemote() {
+    if (remoteTimer) {
+      clearTimeout(remoteTimer);
+      remoteTimer = null;
+    }
+    if (!pendingRemoteState || !remoteEnabled || !SW.api) return remoteQueue;
+    var state = pendingRemoteState;
+    pendingRemoteState = null;
+    var payload = {
+      month: remoteMonth,
+      currency: state.currency,
+      transactions: state.transactions,
+      budgets: state.budgets
+    };
+    remoteQueue = remoteQueue.catch(function () {}).then(function () {
+      return SW.api.request('/state', { method: 'PUT', body: payload });
+    }).catch(function (error) {
+      console.error('[SpendWise] Database sync failed:', error);
+      if (SW.ui && SW.ui.toast) {
+        SW.ui.toast('Could not save to the server: ' + error.message, 'error', 5000);
+      }
+    });
+    return remoteQueue;
+  }
+
+  async function connect(month) {
+    if (!SW.api || !SW.api.getToken()) {
+      remoteEnabled = false;
+      return load();
+    }
+    await flushRemote();
+    remoteEnabled = false;
+    var result = await SW.api.request('/state?month=' + encodeURIComponent(month));
+    remoteMonth = month;
+    remoteEnabled = true;
+    var connected = normalizeState({
+      version: DATA_VERSION,
+      mode: 'user',
+      currency: result.currency || 'INR',
+      budgets: result.budgets,
+      transactions: result.transactions,
+      dismissedAlertIds: []
+    });
+    writeRaw(STORAGE_KEY, JSON.stringify(connected));
+    return connected;
+  }
+
+  async function disconnect() {
+    await flushRemote();
+    remoteEnabled = false;
+    remoteMonth = '';
+  }
+
+  function clearCache() {
+    removeRaw(STORAGE_KEY);
+    removeRaw(BACKUP_KEY);
+    pendingRemoteState = null;
   }
 
   function loadDemo(refMonth) {
@@ -228,6 +303,7 @@
     removeRaw(BACKUP_KEY);
     var fresh = createEmptyUserState();
     writeRaw(STORAGE_KEY, JSON.stringify(fresh));
+    if (remoteEnabled) scheduleRemoteSave(fresh);
     return fresh;
   }
 
@@ -424,6 +500,10 @@
     BACKUP_KEY: BACKUP_KEY,
     load: load,
     save: save,
+    connect: connect,
+    disconnect: disconnect,
+    clearCache: clearCache,
+    flushRemote: flushRemote,
     loadDemo: loadDemo,
     exitDemo: exitDemo,
     resetAll: resetAll,

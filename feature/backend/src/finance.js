@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 const MAX_AMOUNT = 1_000_000_000;
-const transactionFields = new Set(["type", "amount", "category", "description", "date", "recurring"]);
+const transactionFields = new Set(["type", "amount", "category", "title", "note", "description", "date", "recurring"]);
 const budgetFields = new Set(["month", "amount", "category"]);
 
 export class InputError extends Error {
@@ -12,7 +12,10 @@ export class InputError extends Error {
 }
 
 export function isValidMonth(value) {
-  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  return typeof value === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(value) &&
+    Number(value.slice(0, 4)) >= 2000 &&
+    Number(value.slice(0, 4)) <= 2100;
 }
 
 export function isValidDate(value) {
@@ -26,6 +29,12 @@ export function isValidDate(value) {
 function assertAmount(amount) {
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
     throw new InputError(`amount must be a number greater than 0 and no more than ${MAX_AMOUNT}`);
+  }
+}
+
+function assertBudgetAmount(amount) {
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > MAX_AMOUNT) {
+    throw new InputError(`budget amount must be from 0 to ${MAX_AMOUNT}`);
   }
 }
 
@@ -51,12 +60,14 @@ function normalizeTransaction(input, existing = {}) {
   }
   assertAmount(transaction.amount);
   transaction.category = assertCategory(transaction.category);
-  if (transaction.description !== undefined) {
-    if (typeof transaction.description !== "string" || transaction.description.length > 500) {
-      throw new InputError("description must be a string of at most 500 characters");
-    }
-  } else {
-    transaction.description = "";
+  transaction.title = input.title ?? input.description ?? existing.title ?? "Transaction";
+  if (typeof transaction.title !== "string" || !transaction.title.trim() || transaction.title.trim().length > 255) {
+    throw new InputError("title must be a non-empty string of at most 255 characters");
+  }
+  transaction.title = transaction.title.trim();
+  transaction.note = input.note ?? existing.note ?? "";
+  if (typeof transaction.note !== "string" || transaction.note.length > 1000) {
+    throw new InputError("note must be a string of at most 1000 characters");
   }
   if (transaction.date === undefined) {
     transaction.date = new Date().toISOString().slice(0, 10);
@@ -111,7 +122,7 @@ export function createBudget(data, input) {
   if (!isValidMonth(month)) {
     throw new InputError("month must be in YYYY-MM format");
   }
-  assertAmount(amount);
+  assertBudgetAmount(amount);
   const category = input.category === undefined ? null : assertCategory(input.category);
   const existing = data.budgets.find((budget) => budget.month === month && budget.category === category);
   if (existing) {
@@ -171,13 +182,18 @@ export function buildAnalytics(data, month) {
     .sort((left, right) => left.date.localeCompare(right.date));
   const recurringPayments = expenses
     .filter((expense) => expense.recurring)
-    .map(({ id, amount, category, description, date }) => ({ id, amount, category, description, date }));
+    .map(({ id, amount, category, title, date }) => ({ id, amount, category, title, date }));
   const alerts = [];
 
   if (overallBudget) {
-    const utilization = totalExpenses / overallBudget.amount;
+    const utilization = overallBudget.amount === 0
+      ? (totalExpenses > 0 ? Number.POSITIVE_INFINITY : 0)
+      : totalExpenses / overallBudget.amount;
     if (utilization >= 1) {
-      addAlert(alerts, "overspending", "high", "You have exceeded your monthly budget.", "Pause non-essential spending and review your remaining expenses.");
+      const message = overallBudget.amount === 0
+        ? "You have recorded expenses against a ₹0 monthly budget."
+        : "You have exceeded your monthly budget.";
+      addAlert(alerts, "overspending", "high", message, "Pause non-essential spending and review your remaining expenses.");
     } else if (utilization >= 0.85) {
       addAlert(alerts, "overspending", "high", `You have used ${Math.round(utilization * 100)}% of your monthly budget.`, "Reduce non-essential spending for the rest of the month.");
     } else if (utilization >= 0.7) {
@@ -187,9 +203,14 @@ export function buildAnalytics(data, month) {
 
   for (const budget of budgets.filter((item) => item.category !== null)) {
     const spent = categoryExpenses.get(budget.category) ?? 0;
-    const utilization = spent / budget.amount;
+    const utilization = budget.amount === 0
+      ? (spent > 0 ? Number.POSITIVE_INFINITY : 0)
+      : spent / budget.amount;
     if (utilization >= 1) {
-      addAlert(alerts, "category_budget", "high", `You have exceeded your ${budget.category} budget.`, `Limit further ${budget.category.toLowerCase()} spending this month.`);
+      const message = budget.amount === 0
+        ? `You recorded ${budget.category} spending against a ₹0 category budget.`
+        : `You have exceeded your ${budget.category} budget.`;
+      addAlert(alerts, "category_budget", "high", message, `Limit further ${budget.category.toLowerCase()} spending this month.`);
     } else if (utilization >= 0.85) {
       addAlert(alerts, "category_budget", "medium", `You have used ${Math.round(utilization * 100)}% of your ${budget.category} budget.`, `Review remaining ${budget.category.toLowerCase()} expenses.`);
     }
@@ -273,7 +294,10 @@ function calculateHealthScore({ totalIncome, totalExpenses, availableBalance, ov
 
   let penalty = 0;
   if (overallBudget) {
-    penalty += Math.min(30, Math.max(0, (totalExpenses / overallBudget.amount - 0.5) * 40));
+    const utilization = overallBudget.amount === 0
+      ? (totalExpenses > 0 ? Number.POSITIVE_INFINITY : 0)
+      : totalExpenses / overallBudget.amount;
+    penalty += Math.min(30, Math.max(0, (utilization - 0.5) * 40));
   }
   if (totalIncome > 0) {
     const savingsRate = (totalIncome - totalExpenses) / totalIncome;
