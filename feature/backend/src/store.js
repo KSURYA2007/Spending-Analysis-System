@@ -186,27 +186,28 @@ export class PostgresStore {
   }
 
   async #readWithClient(client, userId) {
-    const [transactions, budgets, user] = await Promise.all([
-      client.query(
-        `SELECT t.transaction_id, t.client_reference, t.transaction_type, t.amount,
-                t.transaction_date::text AS transaction_date, t.description, t.notes,
-                t.is_recurring, c.category_name
-         FROM transactions t
-         JOIN categories c ON c.category_id = t.category_id
-         WHERE t.user_id = $1
-         ORDER BY t.transaction_date DESC, t.transaction_id DESC`,
-        [userId],
-      ),
-      client.query(
-        `SELECT b.budget_id, b.budget_month, b.budget_year, b.allocated_amount,
-                c.category_name
-         FROM budgets b
-         LEFT JOIN categories c ON c.category_id = b.category_id
-         WHERE b.user_id = $1`,
-        [userId],
-      ),
-      client.query("SELECT currency_code FROM users WHERE user_id = $1 AND is_active = TRUE", [userId]),
-    ]);
+    const transactions = await client.query(
+      `SELECT t.transaction_id, t.client_reference, t.transaction_type, t.amount,
+              t.transaction_date::text AS transaction_date, t.description, t.notes,
+              t.is_recurring, c.category_name
+       FROM transactions t
+       JOIN categories c ON c.category_id = t.category_id
+       WHERE t.user_id = $1
+       ORDER BY t.transaction_date DESC, t.transaction_id DESC`,
+      [userId],
+    );
+    const budgets = await client.query(
+      `SELECT b.budget_id, b.budget_month, b.budget_year, b.allocated_amount,
+              c.category_name
+       FROM budgets b
+       LEFT JOIN categories c ON c.category_id = b.category_id
+       WHERE b.user_id = $1`,
+      [userId],
+    );
+    const user = await client.query(
+      "SELECT currency_code FROM users WHERE user_id = $1 AND is_active = TRUE",
+      [userId],
+    );
 
     return {
       transactions: transactions.rows.map(mapTransaction),
@@ -228,10 +229,39 @@ export class PostgresStore {
        LIMIT 1`,
       [type, names.map((name) => name.toLowerCase()), userId],
     );
-    if (!result.rows[0]) {
+    if (result.rows[0]) {
+      return result.rows[0].category_id;
+    }
+
+    const canonicalName = names[0];
+    await client.query(
+      `INSERT INTO categories (user_id, category_name, category_type, is_default)
+       SELECT $1, $2::varchar(60), $3::varchar(10), FALSE
+       WHERE NOT EXISTS (
+         SELECT 1
+         FROM categories
+         WHERE user_id = $1
+           AND category_type = $3
+           AND LOWER(category_name) = LOWER($2::varchar(60))
+       )`,
+      [userId, canonicalName, type],
+    );
+
+    const created = await client.query(
+      `SELECT category_id
+       FROM categories
+       WHERE is_active = TRUE
+         AND category_type = $1
+         AND LOWER(category_name) = LOWER($2)
+         AND (user_id = $3 OR user_id IS NULL)
+       ORDER BY CASE WHEN user_id = $3 THEN 0 ELSE 1 END
+       LIMIT 1`,
+      [type, canonicalName, userId],
+    );
+    if (!created.rows[0]) {
       throw new InputError(`category "${category}" is not available for ${type}`);
     }
-    return result.rows[0].category_id;
+    return created.rows[0].category_id;
   }
 
   async #saveTransactions(client, userId, transactions) {

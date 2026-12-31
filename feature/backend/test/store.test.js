@@ -94,3 +94,34 @@ test("links Supabase identities to a SpendWise profile without a local password"
   assert.deepEqual(inserted.slice(1), ["Supabase User", "supabase@example.com"]);
   assert.match(insertedSql, /password_hash\)\s+VALUES \(\$1, \$2, \$3, NULL\)/);
 });
+
+test("creates missing category rows when saving budgets", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes("FROM transactions t")) return { rows: [] };
+      if (sql.includes("FROM budgets b")) return { rows: [] };
+      if (sql.includes("SELECT currency_code")) return { rows: [{ currency_code: "INR" }] };
+      if (sql.includes("FROM categories") && sql.includes("ANY($2::text[])")) return { rows: [] };
+      if (sql.includes("INSERT INTO categories")) return { rowCount: 1, rows: [] };
+      if (sql.includes("FROM categories") && sql.includes("LOWER(category_name) = LOWER")) {
+        return { rows: [{ category_id: 17 }] };
+      }
+      return { rowCount: 1, rows: [] };
+    },
+    release() {},
+  };
+  const store = new PostgresStore({ async connect() { return client; } });
+
+  await store.update(4, (data) => {
+    data.budgets = [{ id: "budget", month: "2026-12", category: "food", amount: 2500 }];
+  });
+
+  const insert = calls.find((call) => call.sql.includes("INSERT INTO categories"));
+  assert.ok(insert);
+  assert.match(insert.sql, /\$2::varchar\(60\)/);
+  assert.match(insert.sql, /\$3::varchar\(10\)/);
+  assert.deepEqual(insert.params, [4, "Food", "expense"]);
+  assert.ok(calls.some((call) => call.sql.includes("COMMIT")));
+});

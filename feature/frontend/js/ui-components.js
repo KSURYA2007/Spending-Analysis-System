@@ -435,10 +435,12 @@
     var budgetTotal = Math.max(0, Number(o.budgetTotal) || 0);
     var budgetUsedPct =
       o.budgetUsedPct != null && isFinite(o.budgetUsedPct)
-        ? Math.round(o.budgetUsedPct)
+        ? Number(o.budgetUsedPct)
         : budgetTotal > 0
-        ? Math.round((expenses / budgetTotal) * 100)
+        ? Math.round((expenses / budgetTotal) * 1000) / 10
         : 0;
+    var budgetUsedText =
+      budgetTotal > 0 ? String(Math.round(budgetUsedPct * 10) / 10) + '%' : 'No budget';
     var daysLeft =
       o.daysUntilExhaustion != null && isFinite(o.daysUntilExhaustion)
         ? Math.max(0, Math.round(o.daysUntilExhaustion))
@@ -447,10 +449,10 @@
     var remainingDays = Number(o.remainingDays) || 0;
     var monthLabel = o.monthLabel || '';
 
-    // Liquid headroom ratio (10% .. 88%)
     var denom = income > 0 ? income : budgetTotal > 0 ? budgetTotal : Math.max(expenses, 1);
-    var rawRatio = balance <= 0 ? 0.1 : balance / denom;
-    var fillPct = Math.round(Math.max(10, Math.min(88, rawRatio * 100)));
+    var liquidHeadroomPct = Math.max(0, Math.min(100, (balance / denom) * 100));
+    // Keep the decorative wave visible without inflating the displayed headroom.
+    var fillPct = Math.round(Math.max(10, Math.min(88, liquidHeadroomPct)));
 
     var isCritical = balance <= 0 && expenses > 0;
     var isCaution =
@@ -550,15 +552,21 @@
       '      <div>' +
       '        <span class="muted mono" style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;display:block;">Budget Used</span>' +
       '        <strong class="tabular ' +
-      (budgetUsedPct >= 100 ? 'text-danger' : budgetUsedPct >= 75 ? 'text-warning' : 'text-emerald') +
+      (budgetTotal <= 0
+        ? 'muted'
+        : budgetUsedPct >= 100
+        ? 'text-danger'
+        : budgetUsedPct >= 75
+        ? 'text-warning'
+        : 'text-emerald') +
       '" style="font-size:15px;">' +
-      budgetUsedPct +
-      '%</strong>' +
+      budgetUsedText +
+      '</strong>' +
       '      </div>' +
       '      <div>' +
       '        <span class="muted mono" style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;display:block;">Liquid Headroom</span>' +
       '        <strong class="tabular" style="font-size:15px;color:#6d28d9;">' +
-      fillPct +
+      Math.round(liquidHeadroomPct) +
       '%</strong>' +
       '      </div>' +
       '    </div>' +

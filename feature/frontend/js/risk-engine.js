@@ -608,8 +608,8 @@
     var expAmounts = monthTxs
       .filter(function (tx) { return tx.type === 'expense'; })
       .map(function (tx) { return utils.safeNum(tx.amount, 0); });
-    var sConsistency = 15;
-    var consistencyText = 'Steady';
+    var sConsistency = 7.5;
+    var consistencyText = 'Insufficient data';
     if (expAmounts.length >= 2) {
       var mean = expAmounts.reduce(function (a, b) { return a + b; }, 0) / expAmounts.length;
       if (mean > 0) {
