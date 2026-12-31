@@ -54,9 +54,26 @@ docker compose build
 docker compose push
 ```
 
-The images are tagged `suryakanagaraj/spending-analysis-system:backend` and
-`suryakanagaraj/spending-analysis-system:frontend`. Never add registry
-credentials to this project or share them in chat.
+The images use `${DOCKERHUB_USERNAME:-suryakanagaraj}/spending-analysis:backend`
+and `${DOCKERHUB_USERNAME:-suryakanagaraj}/spending-analysis:latest`. Set the
+`DOCKERHUB_USERNAME` environment variable locally if your Docker Hub username
+is different. Never add registry credentials to this project or share them in
+chat.
 
 `docker compose down` stops and removes the containers but leaves the built
 images available locally.
+
+## GitHub Actions publishing
+
+The repository workflow publishes images on every push to `main`. Configure
+these GitHub repository secrets first:
+
+- `DOCKERHUB_USERNAME`
+- `DOCKERHUB_TOKEN` (a Docker Hub access token)
+
+The workflow publishes the frontend as
+`<DOCKERHUB_USERNAME>/spending-analysis:latest` and the API as
+`<DOCKERHUB_USERNAME>/spending-analysis:backend`. It builds each image with
+its service-specific context, matching the Compose configuration, and does
+not deploy to a production server. The Dockerfile-specific
+`Dockerfile.dockerignore` excludes environment files from both build contexts.

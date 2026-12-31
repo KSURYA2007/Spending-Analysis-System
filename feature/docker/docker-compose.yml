@@ -1,6 +1,6 @@
 services:
   backend:
-    image: suryakanagaraj/spending-analysis-system:backend
+    image: ${DOCKERHUB_USERNAME:-suryakanagaraj}/spending-analysis:backend
     build:
       context: ../backend
       dockerfile: ../docker/Dockerfile
@@ -25,7 +25,7 @@ services:
       start_period: 15s
 
   frontend:
-    image: suryakanagaraj/spending-analysis-system:frontend
+    image: ${DOCKERHUB_USERNAME:-suryakanagaraj}/spending-analysis:latest
     build:
       context: ../frontend
       dockerfile: ../docker/Dockerfile
